@@ -89,7 +89,7 @@ const cursorClamp = (v, min, max) => (v < min ? min : v > max ? max : v);
 
 // 向量归一化，长度为 1，保留方向信息
 const cursorNormalize = (v) => {
-  const l = Math.hypot(v.x, v.y);
+  const l = Math.sqrt(v.x * v.x + v.y * v.y);
   return l ? { x: v.x / l, y: v.y / l } : { x: 0, y: 0 };
 };
 
@@ -162,7 +162,7 @@ class Corner {
     const dest = this.getDest(center, dim);
     const dx = dest.x - this.cp.x;
     const dy = dest.y - this.cp.y;
-    const len = Math.hypot(dx, dy);
+    const len = Math.sqrt(dx * dx + dy * dy);
     return len ? (dx / len) * this.rpNorm.x + (dy / len) * this.rpNorm.y : 0;
   }
 
@@ -173,11 +173,10 @@ class Corner {
       y: (dest.y - this.pd.y) / dim.height,
     };
 
-    const len = Math.hypot(jv.x, jv.y);
+    const len = Math.sqrt(jv.x * jv.x + jv.y * jv.y);
     const jvNorm = len ? { x: jv.x / len, y: jv.y / len } : { x: 0, y: 0 };
 
-    const isShortMove =
-      Math.hypot(jv.x, jv.y) <= cursorConfig.shortMoveThreshold;
+    const isShortMove = len <= cursorConfig.shortMoveThreshold;
 
     const baseTime = isShortMove
       ? cursorConfig.shortAnimationLength
@@ -257,7 +256,8 @@ const createNeovideCursor = ({ canvas }) => {
     centerDest = { x: 0, y: 0 },
     lastT = performance.now(),
     initialized = false,
-    jumped = false;
+    jumped = false,
+    cachedShadowBlur = 0;
 
   // 为该光标初始化四个独立物理角点
   const corners = cursorRelativeCorners.map((p) => new Corner(p));
@@ -298,6 +298,9 @@ const createNeovideCursor = ({ canvas }) => {
       if (w > 0) {
         cursorDimensions.width = w;
         cursorDimensions.height = h;
+        cachedShadowBlur =
+          cursorConfig.shadowBlurFactor *
+          Math.max(w, h);
       }
     },
 
@@ -334,7 +337,6 @@ const createNeovideCursor = ({ canvas }) => {
       });
 
       if (draw) {
-        // 执行 2D 绘图: 按照角点物理坐标描绘多边形并填充颜色
         context.beginPath();
         context.moveTo(corners[0].cp.x, corners[0].cp.y);
         for (let i = 1; i < 4; i++)
@@ -343,13 +345,13 @@ const createNeovideCursor = ({ canvas }) => {
         context.fillStyle = finalColorCss;
         if (cursorConfig.useShadow) {
           context.shadowColor = shadowColorCss;
-          context.shadowBlur =
-            cursorConfig.shadowBlurFactor *
-            Math.max(cursorDimensions.width, cursorDimensions.height);
+          context.shadowBlur = cachedShadowBlur;
+          context.fill();
+          context.shadowBlur = 0;
+          context.shadowColor = "transparent";
+        } else {
+          context.fill();
         }
-        context.fill();
-        context.shadowBlur = 0;
-        context.shadowColor = "transparent";
       }
       return anim;
     },
@@ -361,11 +363,15 @@ const createNeovideCursor = ({ canvas }) => {
 // GlobalCursorManager 类: 系统的控制塔：负责扫描 DOM 节点、同步多光标实例、控制原生光标的显隐以及渲染 Canvas
 class GlobalCursorManager {
   constructor() {
-    this.cursors = new Map(); // 存储活跃光标实例及其对应的 DOM 元素
+    this.cursors = new Map();
     this.canvas = document.createElement("canvas");
     this.ctx = this.canvas.getContext("2d");
-    this.isScrolling = false; // 滚动状态锁
+    this.isScrolling = false;
+    this.scrollTimestamp = 0;
     this.winW = window.innerWidth;
+    this.needsSync = true;
+    this.syncPending = false;
+    this.needsClear = false;
     this.init();
   }
 
@@ -403,13 +409,12 @@ class GlobalCursorManager {
     this.canvas.width = window.innerWidth;
     this.canvas.height = window.innerHeight;
 
-    // 全局滚动检测: 页面滚动时, 光标必须停止物理形变并紧贴行首
+    // 滚动检测: 使用时间戳替代 setTimeout, 在 rAF 内判断空闲
     document.addEventListener(
       "scroll",
       () => {
         this.isScrolling = true;
-        clearTimeout(this.sT);
-        this.sT = setTimeout(() => (this.isScrolling = false), 100);
+        this.scrollTimestamp = performance.now();
       },
       { capture: true, passive: true },
     );
@@ -420,7 +425,14 @@ class GlobalCursorManager {
 
   initObserver() {
     const observer = new MutationObserver(() => {
-      this.syncCursors();
+      this.needsSync = true;
+      if (!this.syncPending) {
+        this.syncPending = true;
+        requestAnimationFrame(() => {
+          this.syncCursors();
+          this.syncPending = false;
+        });
+      }
     });
 
     observer.observe(document.body, {
@@ -511,7 +523,17 @@ class GlobalCursorManager {
 
   // loop 方法: 顶层渲染引擎, 控制每一帧的最终输出
   loop() {
-    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    if (this.isScrolling && performance.now() - this.scrollTimestamp > 100) {
+      this.isScrolling = false;
+    }
+
+    if (this.needsClear) {
+      this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+      this.needsClear = false;
+    }
+
+    const dirty = this.needsSync;
+    this.needsSync = false;
     let isAnyAnimating = false;
     const toDelete = [];
 
@@ -524,8 +546,9 @@ class GlobalCursorManager {
       const r = el.getBoundingClientRect();
       const hasMoved = r.left !== data.lastX || r.top !== data.lastY;
       let isNowActive = data.isActive;
+
       if (!data.isActive || hasMoved) {
-        if (!data.cachedStyle || hasMoved) {
+        if (dirty || !data.cachedStyle) {
           data.cachedStyle = getComputedStyle(el);
         }
         const style = data.cachedStyle;
@@ -537,6 +560,7 @@ class GlobalCursorManager {
 
       if (!isNowActive) {
         data.isActive = false;
+        data.wasAnimating = false;
         continue;
       }
 
@@ -567,7 +591,13 @@ class GlobalCursorManager {
           r.left >= 0 && r.top >= 0 && r.left <= this.winW,
         );
         data.isAnimating = anim;
-        if (anim) isAnyAnimating = true;
+        data.wasAnimating = anim;
+        if (anim) {
+          isAnyAnimating = true;
+          this.needsClear = true;
+        }
+      } else {
+        data.wasAnimating = false;
       }
     }
 
