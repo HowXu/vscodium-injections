@@ -460,14 +460,18 @@ class GlobalCursorManager {
         lastX: r.left,
         lastY: r.top,
         isActive: false,
+        cachedStyle: null,
       });
     });
 
-    // 回收不存在的光标
+    const toDelete = [];
     for (const el of this.cursors.keys()) {
       if (!seen.has(el) || !el.isConnected) {
-        this.cursors.delete(el);
+        toDelete.push(el);
       }
+    }
+    for (const el of toDelete) {
+      this.cursors.delete(el);
     }
   }
 
@@ -509,10 +513,11 @@ class GlobalCursorManager {
   loop() {
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     let isAnyAnimating = false;
+    const toDelete = [];
 
     for (const [el, data] of this.cursors) {
       if (!el.isConnected) {
-        this.cursors.delete(el);
+        toDelete.push(el);
         continue;
       }
 
@@ -520,7 +525,10 @@ class GlobalCursorManager {
       const hasMoved = r.left !== data.lastX || r.top !== data.lastY;
       let isNowActive = data.isActive;
       if (!data.isActive || hasMoved) {
-        const style = getComputedStyle(el);
+        if (!data.cachedStyle || hasMoved) {
+          data.cachedStyle = getComputedStyle(el);
+        }
+        const style = data.cachedStyle;
         isNowActive =
           style.visibility !== "hidden" &&
           style.display !== "none" &&
@@ -561,6 +569,10 @@ class GlobalCursorManager {
         data.isAnimating = anim;
         if (anim) isAnyAnimating = true;
       }
+    }
+
+    for (const el of toDelete) {
+      this.cursors.delete(el);
     }
 
     this.updateVisibility(isAnyAnimating);
