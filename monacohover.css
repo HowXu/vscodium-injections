@@ -1,0 +1,22 @@
+/* 设置编辑器悬浮提示框样式 */
+div.monaco-hover {
+    --vscode-editorHoverWidget-background: rgba(38, 48, 66, 0.6) !important;
+    backdrop-filter: blur(6px) brightness(140%) !important;
+}
+
+/* git 待提交数量徽章样式 */
+.activitybar>.content :not(.monaco-menu)>.monaco-action-bar .badge .badge-content {
+    background-image: linear-gradient(45deg, #ff61d2, #ffa5a4);
+    border-width: 0 !important;
+    color: rgb(70 70 70) !important;
+}
+
+@keyframes tabBorderTopMoveGradient {
+    from {
+        background-position: 0%;
+    }
+
+    to {
+        background-position: 100%;
+    }
+}
