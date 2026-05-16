@@ -26,7 +26,8 @@
 | 文件 | 作用 |
 |------|------|
 | `css/linenumber.css` | 当前活动行号使用彩虹渐变色填充，并添加发光效果 |
-| `css/monacoHover.css` | 编辑器悬浮提示框（hover widget）添加彩虹流动边框动画 |
+| `css/monacoHover.css` | 编辑器悬浮提示框（hover widget）添加粉→绿流动边框动画 |
+| `css/suggestWidget.css` | 编辑器补全建议列表添加冰蓝→炽金流动边框动画 |
 | `css/rainbowTab.css` | 选中的标签页顶部边框替换为彩虹渐变色，带色相旋转动画 |
 | `css/border.css` | 全局移除所有圆角 |
 | `css/logo.css` | 更换开屏Logo |
@@ -44,3 +45,15 @@
 - **行号**：当前行号呈彩虹渐变色并发光
 - **光标**：移动时四条边有弹簧拖尾动画，静止时延迟淡出
 - **圆角**：全局直边直角，无圆角
+
+## 自定义渐变色
+
+`monacoHover.css` 和 `suggestWidget.css` 的边框渐变可以自行修改。找到文件中 `border-box` 的那行：
+
+```css
+linear-gradient(to right, #ff758c, #69f0ae, #ff758c) border-box;
+                          ^^^^^^^  ^^^^^^^  ^^^^^^^
+                          起始色    中间色    结束色
+```
+
+**规则**：首尾颜色必须相同，保证循环动画无缝。改中间的颜色即可改变渐变风格。方向可改为 `to bottom`、`to top left` 等。

@@ -3,7 +3,7 @@ div.monaco-hover {
     border: 1px solid transparent !important;
     background:
         linear-gradient(var(--vscode-editorHoverWidget-background, #252526), var(--vscode-editorHoverWidget-background, #252526)) padding-box,
-        linear-gradient(to right, #eacd61, #ea618e, #3cec85, #61afea, #eacd61) border-box;
+        linear-gradient(to right, #ff758c, #69f0ae, #ff758c) border-box;
     background-size: 100% 100%, 200% 100%;
     animation: monacoHoverBorderShift 3s infinite linear !important;
 }
